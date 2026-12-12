@@ -1,0 +1,12 @@
+[package]
+name = "imposematic-fonts"
+description = "Mitgelieferte Schriften von ImposeMatic für den Druck: Noto Sans und Noto Sans JP (OFL-1.1)"
+version.workspace = true
+edition.workspace = true
+license = "GPL-3.0-or-later AND OFL-1.1"
+rust-version.workspace = true
+publish.workspace = true
+include = ["src/**", "fonts/**", "README.md"]
+
+[lints]
+workspace = true

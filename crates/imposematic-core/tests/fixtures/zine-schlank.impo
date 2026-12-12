@@ -1,0 +1,39 @@
+{
+  "files" : [
+    {
+      "absolutePath" : "/Zines/Heft.pdf",
+      "pages" : [
+        {
+          "bleed" : 0,
+          "count" : 8,
+          "height" : 595.2755905511812,
+          "minBleed" : 0,
+          "width" : 419.52755905511816
+        }
+      ]
+    }
+  ],
+  "format" : "imposition-projekt",
+  "pages" : [
+    {
+      "file" : 0,
+      "first" : 8,
+      "last" : 5
+    },
+    {
+      "blank" : 2
+    },
+    {
+      "file" : 0,
+      "first" : 1,
+      "last" : 4
+    }
+  ],
+  "settings" : {
+    "foldScheme" : "cross",
+    "mode" : "zine",
+    "rightToLeft" : true,
+    "thickness" : "0,08"
+  },
+  "version" : 1
+}

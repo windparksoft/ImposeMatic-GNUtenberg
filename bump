@@ -1,0 +1,109 @@
+#!/bin/bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 ImposeMatic-Mitwirkende
+
+set -eu
+
+cd "$(dirname "$0")"
+
+metainfo=packaging/linux/de.windparksoft.ImposeMaticGNUtenberg.metainfo.xml
+for file in Cargo.toml "$metainfo" CHANGELOG.md; do
+  if [ ! -f "$file" ]; then
+    echo "bump: $file fehlt — im Wurzelverzeichnis des Repos aufrufen" >&2
+    exit 1
+  fi
+done
+
+current() {
+  awk '
+    /^\[/ { inside = ($0 == "[workspace.package]") }
+    inside && /^version *=/ {
+      match($0, /"[^"]*"/)
+      print substr($0, RSTART + 1, RLENGTH - 2)
+      exit
+    }
+  ' Cargo.toml
+}
+
+now="$(current)"
+if [ -z "$now" ]; then
+  echo "bump: keine Version im Block [workspace.package] von Cargo.toml" >&2
+  exit 1
+fi
+
+step() {
+  printf '%s' "$now" | awk -F. -v part="$1" '{
+    if (part == "patch") printf "%d.%d.%d", $1, $2, $3 + 1
+    else if (part == "minor") printf "%d.%d.0", $1, $2 + 1
+    else printf "%d.0.0", $1 + 1
+  }'
+}
+
+want="${1:-}"
+if [ -z "$want" ]; then
+  echo "ImposeMatic GNUtenberg ist bei $now."
+  echo
+  echo "  ./bump patch    $now → $(step patch)"
+  echo "  ./bump minor    $now → $(step minor)"
+  echo "  ./bump major    $now → $(step major)"
+  exit 0
+fi
+
+case "$want" in
+  patch|minor|major) next="$(step "$want")" ;;
+  [0-9]*.[0-9]*.[0-9]*) next="$want" ;;
+  *)
+    echo "bump: „$want“ verstehe ich nicht — patch, minor, major oder eine Nummer wie 0.2.0" >&2
+    exit 1
+    ;;
+esac
+
+if ! printf '%s' "$next" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+  echo "bump: „$next“ sind nicht drei Zahlen mit Punkten dazwischen" >&2
+  exit 1
+fi
+if [ "$next" = "$now" ]; then
+  echo "Schon bei $now."
+  exit 0
+fi
+
+awk -v raised="$next" '
+  /^\[/ { inside = ($0 == "[workspace.package]") }
+  inside && /^version *=/ && !done { sub(/"[^"]*"/, "\"" raised "\""); done = 1 }
+  { print }
+' Cargo.toml > Cargo.toml.bump
+if [ ! -s Cargo.toml.bump ] || ! grep -q "^version = \"$next\"" Cargo.toml.bump; then
+  rm -f Cargo.toml.bump
+  echo "bump: Cargo.toml ließ sich nicht umschreiben — sie bleibt, wie sie war" >&2
+  exit 1
+fi
+mv Cargo.toml.bump Cargo.toml
+
+today="$(date +%Y-%m-%d)"
+awk -v version="$next" -v day="$today" '
+  /<releases>/ && !done { print; print "    <release version=\"" version "\" date=\"" day "\"/>"; done = 1; next }
+  { print }
+' "$metainfo" > "$metainfo.bump"
+if ! grep -q "<release version=\"$next\"" "$metainfo.bump"; then
+  rm -f "$metainfo.bump"
+  echo "bump: kein <releases> in $metainfo" >&2
+  exit 1
+fi
+mv "$metainfo.bump" "$metainfo"
+
+if ! grep -q "^## $next\$" CHANGELOG.md; then
+  awk -v version="$next" '
+    /^## / && !done { print "## " version; print ""; print "- "; print ""; done = 1 }
+    { print }
+  ' CHANGELOG.md > CHANGELOG.md.bump
+  mv CHANGELOG.md.bump CHANGELOG.md
+fi
+
+if command -v cargo >/dev/null 2>&1; then
+  cargo update --quiet --offline --workspace >/dev/null 2>&1 \
+    || cargo update --quiet --workspace >/dev/null 2>&1 \
+    || echo "bump: Cargo.lock nicht nachgezogen — beim nächsten cargo build passiert es" >&2
+fi
+
+echo "$now → $next"
+echo "  jetzt in CHANGELOG.md unter „## $next“ aufschreiben, was sich geändert hat"

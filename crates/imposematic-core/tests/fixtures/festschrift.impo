@@ -1,0 +1,123 @@
+{
+  "files" : [
+    {
+      "absolutePath" : "/Auftrag/Festschrift/Umschlag.pdf",
+      "modified" : "2026-03-14T09:26:53.589Z",
+      "pages" : [
+        {
+          "bleed" : 0,
+          "count" : 2,
+          "height" : 841.8897637795277,
+          "minBleed" : 0,
+          "width" : 595.2755905511812
+        }
+      ],
+      "path" : "Umschlag.pdf",
+      "sha256" : "3f0c6d9b0a1e5c7f2b8d4e6a9c1b3d5f7e9a0c2b4d6f8e1a3c5b7d9f0e2a4c6b",
+      "size" : 48211
+    },
+    {
+      "absolutePath" : "/Auftrag/Festschrift/PDFs/Inhalt.pdf",
+      "modified" : "2026-03-13T17:02:11.250Z",
+      "outputIntent" : {
+        "condition" : "Coated FOGRA39 (ISO 12647-2:2004)",
+        "identifier" : "FOGRA39",
+        "profileDigest" : "8c2f1e0d9b7a6543-654352",
+        "subtype" : "GTS_PDFX"
+      },
+      "pages" : [
+        {
+          "bleed" : 8.503937007874017,
+          "count" : 11,
+          "height" : 595.2755905511812,
+          "minBleed" : 8.503937007874017,
+          "width" : 419.52755905511816
+        },
+        {
+          "bleed" : 0,
+          "count" : 1,
+          "height" : 841.8897637795277,
+          "minBleed" : 0,
+          "width" : 595.2755905511812
+        }
+      ],
+      "path" : "PDFs/Inhalt.pdf",
+      "sha256" : "9a8b7c6d5e4f30211203f4e5d6c7b8a99a8b7c6d5e4f30211203f4e5d6c7b8a9",
+      "size" : 1204877
+    }
+  ],
+  "format" : "imposition-projekt",
+  "pages" : [
+    {
+      "file" : 0,
+      "first" : 1,
+      "last" : 1
+    },
+    {
+      "blank" : 1
+    },
+    {
+      "file" : 1,
+      "first" : 1,
+      "last" : 12
+    },
+    {
+      "file" : 0,
+      "first" : 2,
+      "last" : 2
+    }
+  ],
+  "settings" : {
+    "backOffsetX" : "0,5",
+    "backOffsetY" : "-1",
+    "binding" : "saddle",
+    "bleed" : "auto",
+    "cropMarks" : true,
+    "duplex" : "long-edge",
+    "foldCross" : true,
+    "foldMarks" : true,
+    "foldScheme" : "simple",
+    "frontOffsetX" : "0",
+    "frontOffsetY" : "0",
+    "frontOnly" : false,
+    "gridAuto" : false,
+    "gridColumns" : 2,
+    "gridMode" : "off",
+    "gridRows" : 2,
+    "gutterX" : "5",
+    "gutterY" : "5",
+    "headGap" : "6",
+    "headGapAuto" : true,
+    "infoLine" : true,
+    "infoOffset" : "5",
+    "infoSize" : "6",
+    "manualBleed" : "3",
+    "markLength" : "4,5",
+    "markOffset" : "3",
+    "mode" : "buch",
+    "pageInfo" : true,
+    "pageNumbers" : false,
+    "paper" : "format",
+    "paperFormat" : "a3",
+    "paperHeight" : "450",
+    "paperLong" : 420,
+    "paperName" : "A3",
+    "paperShort" : 297,
+    "paperWidth" : "320",
+    "rightToLeft" : false,
+    "signatureMarkOpacity" : "70",
+    "signatureMarkWidth" : "10",
+    "signatureMarkWidthAuto" : true,
+    "signatureMarks" : false,
+    "signatureSize" : "8",
+    "signatures" : [
+      8,
+      8
+    ],
+    "signaturesManual" : true,
+    "splitPenultimate" : false,
+    "thickness" : "0,1",
+    "unitMarks" : true
+  },
+  "version" : 1
+}

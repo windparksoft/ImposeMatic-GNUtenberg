@@ -1,0 +1,4 @@
+/* Was der Finder von ImposeMatic GNUtenberg zeigt. Die Schlüssel sind die Texte
+   aus Info.plist (dort deutsch), wie in der Swift-Fassung; dieselben Namen stehen
+   im MIME-Paket für Linux (packaging/linux) und in texts::project_file_type. */
+"ImposeMatic-Projekt" = "ImposeMatic Project";

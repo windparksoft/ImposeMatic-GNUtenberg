@@ -1,0 +1,7 @@
+/target
+**/*.rs.bk
+*.pdf
+!crates/**/fixtures/*.pdf
+.DS_Store
+/.pdfium
+/dist

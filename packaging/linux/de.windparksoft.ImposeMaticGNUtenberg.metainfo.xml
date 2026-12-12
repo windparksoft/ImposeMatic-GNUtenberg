@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<component type="desktop-application">
+  <id>de.windparksoft.ImposeMaticGNUtenberg</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <name>ImposeMatic GNUtenberg</name>
+  <summary>Imposition for zines and books</summary>
+  <summary xml:lang="de">Ausschießen für Zines und Bücher</summary>
+  <summary xml:lang="ja">ZINE と本のための面付けツール</summary>
+  <developer id="de.windparksoft">
+    <name>windpark soft</name>
+  </developer>
+  <description>
+    <p>
+      The pages of one or more PDFs become press sheets for a zine, sewn binding
+      or perfect binding, with bleed, marks and multi-up. The preview shows every
+      press sheet, front and back, before the print PDF is exported.
+    </p>
+    <p xml:lang="de">
+      Aus den Seiten eines oder mehrerer PDFs werden Druckbögen für Zine,
+      Fadenheftung oder Klebebindung, mit Anschnitt, Marken und Mehrfachnutzen.
+      Die Vorschau zeigt jeden Druckbogen mit Vorder- und Rückseite, bevor das
+      Druck-PDF exportiert wird.
+    </p>
+    <p xml:lang="ja">
+      1 つまたは複数の PDF のページを、ZINE、糸かがり綴じ、無線綴じ用の印刷用紙に面付けします。塗り足し、トンボ、多面付けにも対応しています。印刷用 PDF を書き出す前に、すべての印刷用紙の表面と裏面をプレビューで確認できます。
+    </p>
+  </description>
+  <launchable type="desktop-id">de.windparksoft.ImposeMaticGNUtenberg.desktop</launchable>
+  <url type="homepage">https://www.windparkbooks.de</url>
+  <categories>
+    <category>Graphics</category>
+    <category>Publishing</category>
+  </categories>
+  <provides>
+    <binary>imposematic-gui</binary>
+    <binary>imposematic</binary>
+    <mediatype>application/x-imposematic-project</mediatype>
+  </provides>
+  <supports>
+    <control>pointing</control>
+    <control>keyboard</control>
+  </supports>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="0.1.6" date="2026-11-24"/>
+    <release version="0.1.5" date="2026-11-24"/>
+    <release version="0.1.4" date="2026-11-24"/>
+    <release version="0.1.3" date="2026-11-24"/>
+    <release version="0.1.2" date="2026-11-24"/>
+    <release version="0.1.1" date="2026-11-24"/>
+    <release version="0.1.0" date="2026-11-24"/>
+  </releases>
+</component>

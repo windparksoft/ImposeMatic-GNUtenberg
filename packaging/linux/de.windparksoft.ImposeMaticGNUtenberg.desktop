@@ -1,0 +1,20 @@
+[Desktop Entry]
+Type=Application
+Version=1.4
+Name=ImposeMatic GNUtenberg
+GenericName=Imposition
+GenericName[de]=Ausschießen
+GenericName[ja]=面付け
+Comment=Imposition for zines and books
+Comment[de]=Ausschießen für Zines und Bücher
+Comment[ja]=ZINE と本のための面付けツール
+Keywords=imposition;zine;booklet;book;signature;saddle stitch;print;PDF;
+Keywords[de]=Ausschießen;Zine;Heft;Buch;Signatur;Sattelheftung;Druckbogen;Druck;PDF;
+Keywords[ja]=面付け;ZINE;冊子;製本;中綴じ;印刷;PDF;
+Exec=imposematic-gui %F
+Icon=imposematic-gnutenberg
+Terminal=false
+Categories=Graphics;Publishing;
+MimeType=application/x-imposematic-project;application/pdf;
+StartupNotify=true
+StartupWMClass=de.windparksoft.ImposeMaticGNUtenberg

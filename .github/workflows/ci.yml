@@ -1,0 +1,291 @@
+name: CI
+
+on:
+  pull_request:
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      sign:
+        description: Windows-Programme und MSI signieren (wenn das Zertifikat hinterlegt ist)
+        type: boolean
+        default: false
+    secrets:
+      WINDOWS_CERTIFICATE:
+        required: false
+      WINDOWS_CERTIFICATE_PASSWORD:
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+  RUST_BACKTRACE: 1
+  PDFIUM_RELEASE: chromium/8125
+  LINUXDEPLOY_RELEASE: 1-alpha-20251107-1
+  LINUXDEPLOY_SHA256: c20cd71e3a4e3b80c3483cef793cda3f4e990aca14014d23c544ca3ce1270b4d
+
+jobs:
+  check:
+    name: Prüfen (${{ matrix.os }})
+    if: github.repository == 'windparksoft/ImposeMatic-GNUtenberg' || github.event_name == 'workflow_dispatch'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Rust stable
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Formatierung (cargo fmt --check)
+        run: cargo fmt --all --check
+
+      - name: Clippy (-D warnings)
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+
+      - name: PDFium für Pixelproben und Vorschau laden
+        shell: bash
+        run: |
+          .github/scripts/pdfium.sh
+          echo "IMPOSEMATIC_REQUIRE_PDFIUM=1" >> "$GITHUB_ENV"
+
+      - name: Tests
+        run: cargo test --workspace --locked
+
+      - name: cargo-deny installieren
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-deny
+
+      - name: Lizenzen, Sicherheitsmeldungen, Herkunft (cargo deny)
+        run: cargo deny check
+
+      - name: .desktop-Datei und AppStream-Beschreibung prüfen
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq desktop-file-utils appstream
+          desktop-file-validate packaging/linux/*.desktop
+          appstreamcli validate --no-net packaging/linux/*.metainfo.xml
+
+  package:
+    name: Pakete (${{ matrix.name }})
+    needs: check
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Linux x86_64
+            os: ubuntu-22.04
+            artifact: imposematic-gnutenberg-linux-x86_64
+          - name: Windows x86_64
+            os: windows-latest
+            artifact: imposematic-gnutenberg-windows-x86_64
+          - name: macOS universell
+            os: macos-latest
+            artifact: imposematic-gnutenberg-macos-universal
+            targets: aarch64-apple-darwin,x86_64-apple-darwin
+    runs-on: ${{ matrix.os }}
+    env:
+      MACOSX_DEPLOYMENT_TARGET: "11.0"
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Rust stable
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.targets }}
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: release
+
+      - name: CLI und GUI bauen
+        if: runner.os != 'macOS'
+        run: cargo build --release --locked -p imposematic-cli -p imposematic-gui
+
+      - name: CLI und GUI bauen (arm64 und x86_64)
+        if: runner.os == 'macOS'
+        run: |
+          for target in aarch64-apple-darwin x86_64-apple-darwin; do
+            cargo build --release --locked -p imposematic-cli -p imposematic-gui --target "$target"
+          done
+
+      - name: PDFium für die Vorschau laden
+        shell: bash
+        run: .github/scripts/pdfium.sh
+
+      - name: Test-PDF erzeugen
+        shell: bash
+        run: cargo run --release --locked -q -p imposematic-core --example sample -- probe.pdf 16 3
+
+      - name: linuxdeploy laden
+        if: runner.os == 'Linux'
+        run: |
+          curl -sSLf --retry 3 -o linuxdeploy \
+            "https://github.com/linuxdeploy/linuxdeploy/releases/download/$LINUXDEPLOY_RELEASE/linuxdeploy-x86_64.AppImage"
+          echo "$LINUXDEPLOY_SHA256  linuxdeploy" | sha256sum -c -
+          chmod +x linuxdeploy
+          echo "LINUXDEPLOY=$PWD/linuxdeploy" >> "$GITHUB_ENV"
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq desktop-file-utils shared-mime-info
+
+      - name: Linux-Pakete bauen (.tar.gz, AppImage)
+        if: runner.os == 'Linux'
+        run: packaging/linux/package.sh
+
+      - name: Linux-Pakete probehalber installieren und benutzen
+        if: runner.os == 'Linux'
+        run: |
+          mkdir probe && tar xzf dist/*.tar.gz -C probe
+          prefix="$PWD/probe/prefix"
+          probe/imposematic-gnutenberg-*/install.sh --prefix "$prefix"
+          test -f "$prefix/lib/imposematic-gnutenberg/libpdfium.so"
+          desktop-file-validate "$prefix"/share/applications/*.desktop
+          "$prefix/bin/imposematic" --version
+          "$prefix/bin/imposematic" probe.pdf --single --cross-fold -o probe/tar_imposed.pdf
+          grep -q 'application/x-imposematic-project:\*.impo' "$prefix/share/mime/globs2"
+          "$prefix/lib/imposematic-gnutenberg/install.sh" --uninstall --prefix "$prefix"
+          test ! -e "$prefix/bin/imposematic-gui"
+          (cd probe && "$GITHUB_WORKSPACE"/dist/*.AppImage --appimage-extract >/dev/null)
+          test -f probe/squashfs-root/usr/lib/imposematic-gnutenberg/libpdfium.so
+          test -f probe/squashfs-root/de.windparksoft.ImposeMaticGNUtenberg.desktop
+          probe/squashfs-root/usr/bin/imposematic probe.pdf --single -o probe/appimage_imposed.pdf
+          rm -rf probe
+
+      - name: WiX Toolset 5 installieren
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          dotnet tool install --global wix --version 5.0.2
+          wix extension add -g WixToolset.UI.wixext/5.0.2
+
+      - name: Windows-Pakete bauen (MSI, .zip)
+        if: runner.os == 'Windows'
+        shell: bash
+        env:
+          WINDOWS_CERTIFICATE: ${{ inputs.sign && secrets.WINDOWS_CERTIFICATE || '' }}
+          WINDOWS_CERTIFICATE_PASSWORD: ${{ inputs.sign && secrets.WINDOWS_CERTIFICATE_PASSWORD || '' }}
+        run: packaging/windows/package.sh
+
+      - name: MSI probehalber installieren, benutzen und entfernen
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $msi = (Get-ChildItem dist\*.msi).FullName
+          $p = Start-Process msiexec.exe -ArgumentList "/i `"$msi`" /qn /l*v install.log" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { Get-Content install.log -Tail 80; throw "Installation: $($p.ExitCode)" }
+          $dir = Join-Path $env:ProgramFiles 'ImposeMatic GNUtenberg'
+          foreach ($f in 'imposematic-gui.exe', 'pdfium.dll', 'bin\imposematic.exe', 'LICENSE.txt',
+                         'README.md', 'pdfium-licenses\pdfium-binaries.txt') {
+            if (-not (Test-Path (Join-Path $dir $f))) { throw "Fehlt nach der Installation: $f" }
+          }
+          $gui = Get-Item (Join-Path $dir 'imposematic-gui.exe')
+          if ($gui.VersionInfo.ProductName -ne 'ImposeMatic GNUtenberg') { throw 'Keine Versionsangaben in der .exe' }
+          $lnk = Join-Path $env:ProgramData 'Microsoft\Windows\Start Menu\Programs\ImposeMatic GNUtenberg.lnk'
+          if (-not (Test-Path $lnk)) { throw 'Kein Startmenü-Eintrag' }
+          $impo = (Get-ItemProperty 'Registry::HKEY_CLASSES_ROOT\.impo').'(default)'
+          if ($impo -ne 'ImposeMatic.Project') { throw ".impo gehört $impo" }
+          $command = (Get-ItemProperty 'Registry::HKEY_CLASSES_ROOT\ImposeMatic.Project\shell\open\command').'(default)'
+          Write-Output ".impo öffnet: $command"
+          if ($command -notlike '*imposematic-gui.exe*') { throw 'Falscher Befehl für .impo' }
+          $path = [Environment]::GetEnvironmentVariable('Path', 'Machine')
+          if ($path -notlike '*ImposeMatic GNUtenberg\bin*') { throw 'bin fehlt im PATH' }
+          & (Join-Path $dir 'bin\imposematic.exe') --version
+          & (Join-Path $dir 'bin\imposematic.exe') probe.pdf --single --cross-fold -o msi_imposed.pdf
+          if ($LASTEXITCODE -ne 0) { throw 'Ausschießen mit der installierten Kommandozeile' }
+          $p = Start-Process msiexec.exe -ArgumentList "/x `"$msi`" /qn" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Deinstallation: $($p.ExitCode)" }
+          if (Test-Path $dir) { throw 'Programmordner bleibt nach der Deinstallation' }
+          if (Test-Path 'Registry::HKEY_CLASSES_ROOT\ImposeMatic.Project') { throw 'Dateityp bleibt nach der Deinstallation' }
+          Remove-Item msi_imposed.pdf, install.log
+
+      - name: macOS-Paket bauen (.dmg)
+        if: runner.os == 'macOS'
+        run: packaging/macos/package.sh
+
+      - name: macOS-Paket probehalber einhängen und benutzen
+        if: runner.os == 'macOS'
+        run: |
+          mkdir mnt
+          hdiutil attach -nobrowse -readonly -mountpoint "$PWD/mnt" dist/*.dmg
+          app="$PWD/mnt/ImposeMatic GNUtenberg.app"
+          test -L mnt/Applications
+          plutil -lint "$app/Contents/Info.plist"
+          codesign --verify --strict --verbose=2 "$app"
+          version=$(cargo pkgid -p imposematic-gui | sed 's/.*[@#]//')
+          bundle=$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$app/Contents/Info.plist")
+          test "$bundle" = "${version%%-*}"
+          for f in "MacOS/ImposeMatic GNUtenberg" MacOS/imposematic Frameworks/libpdfium.dylib; do
+            archs=$(lipo -archs "$app/Contents/$f")
+            echo "$f: $archs"
+            [[ $archs == *arm64* && $archs == *x86_64* ]]
+          done
+          for f in imposematic-gnutenberg.icns LICENSE README.md fonts/README.md \
+                   pdfium-licenses/pdfium-binaries.txt {de,en,ja}.lproj/InfoPlist.strings; do
+            test -f "$app/Contents/Resources/$f" || { echo "Fehlt im Bundle: $f"; exit 1; }
+          done
+          "$app/Contents/MacOS/imposematic" --version
+          "$app/Contents/MacOS/imposematic" probe.pdf --single --cross-fold -o dmg_imposed.pdf
+          if arch -x86_64 /usr/bin/true 2>/dev/null; then
+            arch -x86_64 "$app/Contents/MacOS/imposematic" probe.pdf --single -o dmg_imposed_x86.pdf
+          fi
+          ditto "$app" "$HOME/Applications/ImposeMatic GNUtenberg.app"
+          hdiutil detach mnt
+          rm -f dmg_imposed*.pdf
+
+      - name: macOS-App aus dem Finder öffnen und beenden (Apple Events)
+        if: runner.os == 'macOS'
+        run: |
+          installed="$HOME/Applications/ImposeMatic GNUtenberg.app"
+          lsregister=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
+          "$lsregister" -f "$installed"
+          mkdir -p probe
+          cp crates/imposematic-core/tests/fixtures/zine-schlank.impo probe/
+          project="$PWD/probe/zine-schlank.impo"
+          recent="$HOME/Library/Application Support/ImposeMatic/recent-projects.json"
+          rm -f "$recent"
+          open -a "$installed" "$project"
+          for _ in $(seq 90); do
+            grep -qF "$project" "$recent" 2>/dev/null && break
+            sleep 1
+          done
+          cat "$recent" || true
+          running() { pgrep -f "ImposeMatic GNUtenberg.app/Contents/MacOS/" >/dev/null; }
+          running || { echo "::error::Die App läuft nicht (mehr)"; exit 1; }
+          grep -qF "$project" "$recent" || { echo "::error::Projekt aus dem Apple Event nicht geöffnet"; exit 1; }
+          osascript -e 'tell application id "de.windparksoft.ImposeMaticGNUtenberg" to quit' &
+          sender=$!
+          for _ in $(seq 30); do running || break; sleep 1; done
+          kill "$sender" 2>/dev/null || true
+          if running; then
+            echo "::warning::Die App hat sich auf das Apple Event quit nicht beendet"
+            pkill -f "ImposeMatic GNUtenberg.app/Contents/MacOS/" || true
+          fi
+          rm -rf probe
+
+      - name: Prüfsummen
+        shell: bash
+        run: |
+          cd dist
+          if command -v sha256sum >/dev/null; then sha256sum -- * | tee SHA256SUMS; else shasum -a 256 -- * | tee SHA256SUMS; fi
+
+      - uses: actions/upload-artifact@v5
+        with:
+          name: ${{ matrix.artifact }}
+          path: dist/
+          if-no-files-found: error
+          retention-days: 7

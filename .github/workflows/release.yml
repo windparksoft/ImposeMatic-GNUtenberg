@@ -1,0 +1,93 @@
+name: Release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  version:
+    name: Version
+    if: github.repository == 'windparksoft/ImposeMatic-GNUtenberg' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Version in Cargo.toml, AppStream und CHANGELOG
+        id: version
+        run: |
+          version=$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' Cargo.toml)
+          echo "Version im Workspace: $version"
+          grep -q "<release version=\"$version\"" packaging/linux/*.metainfo.xml || {
+            echo "::error::Version $version fehlt in packaging/linux/*.metainfo.xml (<releases>)"
+            exit 1
+          }
+          top=$(sed -n 's/^## //p' CHANGELOG.md | head -1)
+          if [[ "$top" != "$version" ]]; then
+            echo "::error::Oben im CHANGELOG steht $top, nicht $version"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  build:
+    name: CI
+    needs: version
+    uses: ./.github/workflows/ci.yml
+    with:
+      sign: true
+    secrets:
+      WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
+      WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+
+  publish:
+    name: Release
+    needs: [version, build]
+    if: github.repository == 'windparksoft/ImposeMatic-GNUtenberg' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/download-artifact@v5
+        with:
+          pattern: imposematic-gnutenberg-*
+          path: dist
+          merge-multiple: true
+
+      - name: Prüfsummen über alle Pakete
+        run: |
+          cd dist
+          rm -f SHA256SUMS
+          sha256sum -- * | tee SHA256SUMS
+
+      - name: Release anlegen oder Pakete ersetzen
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          tag="v$VERSION"
+          awk -v v="## $VERSION" '$0==v{on=1;next} /^## /{on=0} on' CHANGELOG.md > notes.md
+          if gh release view "$tag" >/dev/null 2>&1; then
+            if [[ "$GITHUB_EVENT_NAME" != workflow_dispatch ]]; then
+              echo "::notice::Die Release $tag gibt es schon; sie bleibt, wie sie ist. Neue Pakete erst mit einer neuen Version, oder bewusst über „Run workflow“."
+              exit 0
+            fi
+            gh release upload "$tag" dist/* --clobber
+          else
+            prerelease=()
+            [[ "$VERSION" == *-* ]] && prerelease=(--prerelease)
+            gh release create "$tag" dist/* "${prerelease[@]}" \
+              --title "ImposeMatic GNUtenberg $VERSION" \
+              --notes-file notes.md \
+              --target "$GITHUB_SHA"
+          fi

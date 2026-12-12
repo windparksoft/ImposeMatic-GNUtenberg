@@ -1,0 +1,12 @@
+{
+  "files" : [],
+  "format" : "imposition-projekt",
+  "neu" : {
+    "ebenen" : true
+  },
+  "pages" : [],
+  "settings" : {
+    "mode" : "zine"
+  },
+  "version" : 2
+}

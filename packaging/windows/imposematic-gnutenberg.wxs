@@ -1,0 +1,107 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
+     xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
+
+  <Package Name="ImposeMatic GNUtenberg"
+           Manufacturer="windpark soft"
+           Version="$(var.Version)"
+           UpgradeCode="F7FCB881-B7F3-495E-A7D0-FE90DC462055"
+           Language="1031"
+           Codepage="1252"
+           Scope="perMachine"
+           InstallerVersion="500">
+    <SummaryInformation Description="ImposeMatic GNUtenberg $(var.Version)"
+                        Manufacturer="windpark soft" />
+
+    <MajorUpgrade DowngradeErrorMessage="Eine neuere Version von [ProductName] ist bereits installiert." />
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
+
+    <Icon Id="AppIcon.ico" SourceFile="$(var.PackagingDir)\..\..\crates\imposematic-gui\assets\icon\windows\imposematic-gnutenberg.ico" />
+    <Property Id="ARPPRODUCTICON" Value="AppIcon.ico" />
+    <Property Id="ARPURLINFOABOUT" Value="https://www.windparkbooks.de" />
+    <Property Id="ARPCOMMENTS" Value="Ausschießen für Zines und Bücher" />
+
+    <ui:WixUI Id="WixUI_Minimal" />
+    <WixVariable Id="WixUILicenseRtf" Value="$(var.StageDir)\License.rtf" />
+    <WixVariable Id="WixUIDialogBmp" Value="$(var.PackagingDir)\dialog.bmp" />
+    <WixVariable Id="WixUIBannerBmp" Value="$(var.PackagingDir)\banner.bmp" />
+
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="ImposeMatic GNUtenberg">
+        <Directory Id="BINFOLDER" Name="bin" />
+        <Directory Id="PDFIUMLICENSES" Name="pdfium-licenses" />
+      </Directory>
+    </StandardDirectory>
+    <StandardDirectory Id="ProgramMenuFolder" />
+
+    <Feature Id="Main" Title="ImposeMatic GNUtenberg" Level="1">
+      <ComponentGroupRef Id="Programm" />
+      <ComponentGroupRef Id="Kommandozeile" />
+      <ComponentGroupRef Id="PdfiumLizenzen" />
+    </Feature>
+  </Package>
+
+  <Fragment>
+    <ComponentGroup Id="Programm" Directory="INSTALLFOLDER">
+      <Component Id="Oberflaeche">
+
+        <File Id="GuiExe" Source="$(var.StageDir)\imposematic-gui.exe" KeyPath="yes">
+          <Shortcut Id="StartMenuShortcut"
+                    Directory="ProgramMenuFolder"
+                    Name="ImposeMatic GNUtenberg"
+                    Description="Ausschießen für Zines und Bücher"
+                    WorkingDirectory="INSTALLFOLDER" />
+        </File>
+
+        <ProgId Id="ImposeMatic.Project" Description="ImposeMatic-Projekt" Icon="GuiExe" IconIndex="0">
+          <Extension Id="impo" ContentType="application/x-imposematic-project">
+            <Verb Id="open" TargetFile="GuiExe" Argument="&quot;%1&quot;" />
+          </Extension>
+        </ProgId>
+        <RegistryValue Root="HKLM" Key="Software\Classes\.impo\OpenWithProgids"
+                       Name="ImposeMatic.Project" Type="string" Value="" />
+
+        <RegistryValue Root="HKLM" Key="Software\Classes\ImposeMatic.PDF"
+                       Type="string" Value="PDF" />
+        <RegistryValue Root="HKLM" Key="Software\Classes\ImposeMatic.PDF\DefaultIcon"
+                       Type="string" Value="[#GuiExe],0" />
+        <RegistryValue Root="HKLM" Key="Software\Classes\ImposeMatic.PDF\shell\open\command"
+                       Type="string" Value="&quot;[#GuiExe]&quot; &quot;%1&quot;" />
+        <RegistryValue Root="HKLM" Key="Software\Classes\.pdf\OpenWithProgids"
+                       Name="ImposeMatic.PDF" Type="string" Value="" />
+
+        <RegistryValue Root="HKLM" Key="Software\Classes\Applications\imposematic-gui.exe"
+                       Name="FriendlyAppName" Type="string" Value="ImposeMatic GNUtenberg" />
+        <RegistryValue Root="HKLM" Key="Software\Classes\Applications\imposematic-gui.exe\SupportedTypes"
+                       Name=".impo" Type="string" Value="" />
+        <RegistryValue Root="HKLM" Key="Software\Classes\Applications\imposematic-gui.exe\SupportedTypes"
+                       Name=".pdf" Type="string" Value="" />
+        <RegistryValue Root="HKLM" Key="Software\Microsoft\Windows\CurrentVersion\App Paths\imposematic-gui.exe"
+                       Type="string" Value="[#GuiExe]" />
+      </Component>
+
+      <Component Id="Pdfium">
+        <File Id="PdfiumDll" Source="$(var.StageDir)\pdfium.dll" KeyPath="yes" />
+      </Component>
+      <Component Id="Lizenz">
+        <File Id="LicenseTxt" Source="$(var.StageDir)\LICENSE.txt" KeyPath="yes" />
+      </Component>
+      <Component Id="Liesmich">
+        <File Id="ReadmeMd" Source="$(var.StageDir)\README.md" KeyPath="yes" />
+      </Component>
+    </ComponentGroup>
+
+    <ComponentGroup Id="Kommandozeile" Directory="BINFOLDER">
+      <Component Id="Cli">
+        <File Id="CliExe" Source="$(var.StageDir)\imposematic.exe" KeyPath="yes" />
+        <Environment Id="PathBin" Name="PATH" Value="[BINFOLDER]"
+                     Action="set" Part="last" System="yes" Permanent="no" />
+      </Component>
+    </ComponentGroup>
+
+    <ComponentGroup Id="PdfiumLizenzen" Directory="PDFIUMLICENSES">
+      <?include $(var.StageDir)\pdfium-licenses.wxi?>
+    </ComponentGroup>
+  </Fragment>
+</Wix>
