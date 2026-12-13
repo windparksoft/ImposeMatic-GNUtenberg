@@ -4,9 +4,12 @@
 
 ImposeMatic GNUtenberg imposes single-page PDFs onto press sheets for zines and
 books: the pages are arranged so that after printing (duplex), folding and
-stitching they come out in the right order. It is the free version of the
-macOS app ImposeMatic 2.1 for Windows, Linux and macOS, reads and writes the
-same project files, and is written in Rust with egui.
+stitching they come out in the right order. It is the version of the macOS
+app ImposeMatic 2.1 written in Rust with egui: it runs on Windows, Linux and
+macOS, comes without the App Store, and reads and writes the same project
+files.
+
+<p align="center"><b><a href="https://github.com/windparksoft/ImposeMatic-GNUtenberg/releases/latest">Download</a></b> for Windows, Linux and macOS · <a href="#install">which package</a></p>
 
 ![The main window: the sidebar with binding, signatures, paper and marks on the left, the sheet preview with the print PDF on the right](docs/screenshots/main.webp)
 
