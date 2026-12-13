@@ -9,8 +9,9 @@ A line starting with `## ` is a version; one starting with `- ` is a change.
 
 <p align="center"><img src="https://raw.githubusercontent.com/windparksoft/ImposeMatic-GNUtenberg/main/docs/release/placeholder.png" width="280" alt="a grey placeholder"></p>
 
-The first public release of ImposeMatic GNUtenberg, the free version of the
-macOS app ImposeMatic 2.1 for Windows, Linux and macOS.
+The first public release of ImposeMatic GNUtenberg, the version of the macOS
+app ImposeMatic 2.1 written in Rust, for Windows, Linux and macOS and without
+the App Store.
 
 - **Bindings**: zine and sewn binding, cross fold and perfect binding;
   signatures, Auto-Split, N-up and cut & stack.
