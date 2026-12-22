@@ -66,6 +66,7 @@ pub enum Dialog {
         values: Box<Values>,
         picked: Entry,
     },
+    ExportRunning,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -78,6 +79,7 @@ pub enum Choice {
     Save,
     DontSave,
     Export,
+    Quit,
     Cancel,
 }
 
@@ -97,6 +99,7 @@ impl Dialog {
             Dialog::CannotSaveProject { .. } => t::cannot_save_project(),
             Dialog::CannotOpenProject { .. } => t::cannot_open_project(),
             Dialog::ExportProfile { .. } => t::export_title(),
+            Dialog::ExportRunning => t::export_running_title(),
         }
     }
 
@@ -119,6 +122,7 @@ impl Dialog {
             | Dialog::CannotOpenProject { text } => Some(text.clone()),
             Dialog::SaveChanges { project, .. } => Some(t::save_changes_text(project.is_some())),
             Dialog::ExportProfile { .. } => Some(t::colors_footnote()),
+            Dialog::ExportRunning => Some(t::export_running_text()),
         }
     }
 
@@ -158,6 +162,10 @@ impl Dialog {
             Dialog::ExportProfile { .. } => vec![
                 (Choice::Export, t::export_button()),
                 (Choice::Cancel, t::cancel()),
+            ],
+            Dialog::ExportRunning => vec![
+                (Choice::Cancel, t::keep_exporting()),
+                (Choice::Quit, t::quit_anyway()),
             ],
         }
     }

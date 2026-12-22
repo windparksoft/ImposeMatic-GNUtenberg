@@ -683,6 +683,7 @@ pub fn count_field(
     ui: &mut Ui,
     id_salt: impl egui::AsIdSalt + Copy,
     value: &mut usize,
+    max: usize,
     size: Vec2,
 ) -> (Response, bool) {
     let buffer_id = ui.make_persistent_id((id_salt, "puffer"));
@@ -693,7 +694,7 @@ pub fn count_field(
     let mut changed = false;
     if response.has_focus() {
         if let Ok(parsed) = text.trim().parse::<usize>()
-            && parsed > 0
+            && (1..=max).contains(&parsed)
             && parsed != *value
         {
             *value = parsed;

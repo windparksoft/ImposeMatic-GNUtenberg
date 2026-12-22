@@ -47,11 +47,14 @@ The sidebar holds every setting of the job, grouped into sections:
 Warnings — blank pages added, signatures of very different sizes, content
 larger than the paper — stand below the section they belong to. The status bar
 shows the number of sheets and the size of the press sheet; **Export Print PDF**
-writes the print PDF in the background.
+writes the print PDF in the background. The file takes its place only when it is
+complete: if the export fails, on a full disk for example, or is cancelled, a
+file that was there before stays as it was. Quitting during an export asks first.
 
 Numbers are typed in the way of the window's language (`0,1` in German,
 `0.1` in English and Japanese); the project file always stores them the same
-way, so a project reads alike in every language.
+way, so a project reads alike in every language. Measurements go up to 10 m, a
+signature up to 9600 pages, a grid up to 50 × 50.
 
 ### The sheet preview
 
@@ -342,10 +345,13 @@ What the tests cover:
   `crates/imposematic-core/tests/fixtures`; they are read, written back word for
   word and imposed.
 - **Command line:** the built program is run (also with a project file), and
-  page count and sheet size are checked.
+  page count and sheet size are checked; on Linux and macOS also that a full disk
+  leaves the previous print PDF alone.
 - **Window:** status line (with the size check), settings, zoom, paging and
   waiting for input to settle; PDF Links (reordering, undo, file state, update,
-  relink, notes) on generated test PDFs; every text of the window in all three
+  relink, notes) on generated test PDFs; the main window without a screen
+  (`app/tests.rs`: quitting during an export, loading, endless digits in a
+  field); every text of the window in all three
   languages (`texts::tests::every_text_in_three_languages`); the preview test
   lets the background thread impose and rasterise a test PDF.
 

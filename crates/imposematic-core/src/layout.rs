@@ -9,12 +9,17 @@ pub const ALLOWED_SIGNATURE_SIZES: [usize; 8] = [4, 8, 12, 16, 20, 24, 28, 32];
 
 pub const DEFAULT_SIGNATURE_SIZE: usize = 8;
 
+pub const MAX_SIGNATURE_SIZE: usize = 9_600;
+
+pub const MAX_GRID: usize = 50;
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum LayoutError {
     EmptyDocument,
     NoSignatures,
     InvalidSignatureSize(i64),
     InvalidCrossSignatureSize(i64),
+    SignatureTooLarge(usize),
     InsufficientCapacity { total: usize, needed: usize },
 }
 
@@ -25,6 +30,7 @@ impl fmt::Display for LayoutError {
             LayoutError::NoSignatures => texts::no_signatures(),
             LayoutError::InvalidSignatureSize(s) => texts::invalid_signature_size(*s),
             LayoutError::InvalidCrossSignatureSize(s) => texts::invalid_cross_signature_size(*s),
+            LayoutError::SignatureTooLarge(s) => texts::signature_too_large(*s, MAX_SIGNATURE_SIZE),
             LayoutError::InsufficientCapacity { total, needed } => {
                 texts::insufficient_capacity(*total, *needed)
             }
@@ -130,6 +136,9 @@ pub fn resolve_signatures(
         .find(|&&s| s == 0 || !s.is_multiple_of(multiple))
     {
         return Err(scheme.invalid_size(bad as i64));
+    }
+    if let Some(&large) = signatures.iter().find(|&&s| s > MAX_SIGNATURE_SIZE) {
+        return Err(LayoutError::SignatureTooLarge(large));
     }
     let total: usize = signatures.iter().sum();
     if total < page_count {
@@ -462,6 +471,16 @@ mod tests {
             resolve_signatures(4, false, &[0], simple),
             Err(LayoutError::InvalidSignatureSize(0))
         );
+        assert_eq!(
+            resolve_signatures(4, false, &[MAX_SIGNATURE_SIZE], simple),
+            Ok(vec![MAX_SIGNATURE_SIZE])
+        );
+        for large in [MAX_SIGNATURE_SIZE + 4, 400_000_000_000, usize::MAX - 3] {
+            assert_eq!(
+                resolve_signatures(4, false, &[large, large], simple),
+                Err(LayoutError::SignatureTooLarge(large))
+            );
+        }
     }
 
     #[test]

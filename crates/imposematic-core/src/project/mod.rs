@@ -17,9 +17,12 @@ use sha2::{Digest, Sha256};
 use crate::config::ImpositionConfig;
 use crate::i18n::texts;
 use crate::links::{PageInfo, PageLink};
+use crate::output::write_whole;
 use crate::pdf::{OutputIntentInfo, SourceDocument};
 
-pub use settings::{BleedChoice, PaperMode, ProjectMode, ProjectSettings, SettingsError};
+pub use settings::{
+    BleedChoice, PaperMode, ProjectMode, ProjectSettings, SettingsError, parse_decimal,
+};
 
 pub const PROJECT_FILE_EXTENSION: &str = "impo";
 pub const PROJECT_FORMAT_NAME: &str = "imposition-projekt";
@@ -527,16 +530,11 @@ impl Project {
     }
 
     pub fn write(&self, path: &Path) -> Result<(), ProjectError> {
-        let cannot_write = |error: std::io::Error| ProjectError::CannotWrite {
-            path: path.to_path_buf(),
-            reason: error.to_string(),
-        };
-        let temporary =
-            path.with_file_name(format!(".{}.{}.tmp", file_name(path), std::process::id()));
-        fs::write(&temporary, self.to_json()).map_err(cannot_write)?;
-        fs::rename(&temporary, path).map_err(|error| {
-            let _ = fs::remove_file(&temporary);
-            cannot_write(error)
+        write_whole(path, |out| out.write_all(self.to_json().as_bytes())).map_err(|error| {
+            ProjectError::CannotWrite {
+                path: path.to_path_buf(),
+                reason: error.to_string(),
+            }
         })
     }
 

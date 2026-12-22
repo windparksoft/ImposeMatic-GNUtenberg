@@ -367,6 +367,14 @@ pub mod texts {
         )
     }
 
+    pub fn signature_too_large(size: usize, max: usize) -> String {
+        tr(
+            format!("Signatur mit {size} Seiten: Eine Signatur fasst höchstens {max} Seiten."),
+            format!("Signature with {size} pages: a signature holds at most {max} pages."),
+            format!("{size} ページの折丁: 1 折丁は最大 {max} ページです。"),
+        )
+    }
+
     pub fn insufficient_capacity(total: usize, needed: usize) -> String {
         let missing = needed.saturating_sub(total);
         tr(

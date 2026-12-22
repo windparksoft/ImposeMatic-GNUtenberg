@@ -511,3 +511,67 @@ fn different_print_conditions() {
     ]));
     assert!(!stdout.contains("Unterschiedliche"), "{stdout}");
 }
+
+#[cfg(unix)]
+#[test]
+fn full_disk_keeps_the_previous_pdf() {
+    let dir = temp_dir("volle-platte");
+    let source = sample_pdf(
+        &dir,
+        "a.pdf",
+        &SampleSpec {
+            pages: 200,
+            ..SampleSpec::default()
+        },
+    );
+    let folder = dir.join("ziel");
+    std::fs::create_dir_all(&folder).unwrap();
+    let output = folder.join("druck.pdf");
+    std::fs::write(&output, "das vorige Druck-PDF").unwrap();
+    let export = |target: &Path| {
+        Command::new("sh")
+            .arg("-c")
+            .arg("trap '' XFSZ; ulimit -f 32; exec \"$0\" \"$@\"")
+            .arg(env!("CARGO_BIN_EXE_imposematic"))
+            .args([arg(&source), "--single", "--lang", "de", "-o", arg(target)])
+            .output()
+            .unwrap()
+    };
+    let failed = export(&output);
+    assert!(!failed.status.success());
+    assert!(
+        String::from_utf8_lossy(&failed.stderr).contains("kann nicht geschrieben werden"),
+        "{}",
+        String::from_utf8_lossy(&failed.stderr)
+    );
+    assert_eq!(
+        std::fs::read_to_string(&output).unwrap(),
+        "das vorige Druck-PDF"
+    );
+    assert!(!export(&folder.join("neu.pdf")).status.success());
+    assert_eq!(std::fs::read_dir(&folder).unwrap().count(), 1);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn endless_numbers_are_an_error() {
+    let dir = temp_dir("ziffern");
+    let source = sample_pdf(&dir, "a.pdf", &SampleSpec::default());
+    let output = dir.join("druck.pdf");
+    for (option, value, message) in [
+        ("--signatures", "400000000000", "höchstens 9600 Seiten"),
+        ("--nup", "99999999999x2", "--nup: höchstens 50"),
+    ] {
+        let mut args = vec![arg(&source), option, value, "--lang", "de"];
+        if option == "--nup" {
+            args.push("--single");
+        }
+        args.extend(["-o", arg(&output)]);
+        let failed = imposematic(&args);
+        assert_eq!(failed.status.code(), Some(1), "{option}");
+        let text = String::from_utf8_lossy(&failed.stderr).into_owned();
+        assert!(text.contains(message), "{option}: {text}");
+    }
+    assert!(!output.exists());
+    let _ = std::fs::remove_dir_all(&dir);
+}

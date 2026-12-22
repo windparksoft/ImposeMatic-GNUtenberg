@@ -178,7 +178,7 @@ impl ImposeApp {
         self.confirm_then(AfterSave::New);
     }
 
-    fn confirm_then(&mut self, then: AfterSave) {
+    pub(super) fn confirm_then(&mut self, then: AfterSave) {
         if self.is_edited() {
             let project = self.project_title();
             self.dialog = Some((Place::Main, Dialog::SaveChanges { project, then }));
@@ -251,15 +251,19 @@ impl ImposeApp {
         if !ctx.input(|i| i.viewport().close_requested()) {
             return;
         }
-        if !self.is_edited() {
+        let exporting = self.exporting.is_some();
+        if !exporting && !self.is_edited() {
             self.closing = true;
             return;
         }
         ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
-        if self.dialog.is_none() {
-            let project = self.project_title();
-            let then = AfterSave::Close;
-            self.dialog = Some((Place::Main, Dialog::SaveChanges { project, then }));
+        if self.dialog.is_some() {
+            return;
+        }
+        if exporting {
+            self.dialog = Some((Place::Main, Dialog::ExportRunning));
+        } else {
+            self.confirm_then(AfterSave::Close);
         }
     }
 

@@ -2,6 +2,9 @@
 // Copyright (C) 2026 ImposeMatic-Mitwirkende
 
 use std::collections::{BTreeSet, HashMap, HashSet};
+use std::num::NonZero;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::thread;
 
 use lopdf::content::Content;
 use lopdf::{Dictionary, Document, Object, ObjectId};
@@ -430,20 +433,48 @@ impl Scan {
     }
 }
 
+const MAX_WORKERS: usize = 8;
+
+pub(crate) fn scan_pages(
+    docs: &[SourceDocument],
+    pages: impl Iterator<Item = (usize, usize)>,
+) -> HashMap<(usize, usize), Inks> {
+    let pages: Vec<(usize, usize)> = pages.collect::<BTreeSet<_>>().into_iter().collect();
+    let cores = thread::available_parallelism().map_or(1, NonZero::get);
+    let workers = cores.min(MAX_WORKERS).min(pages.len());
+    let next = AtomicUsize::new(0);
+    let work = || {
+        let mut scanners: HashMap<usize, InkScanner> = HashMap::new();
+        let mut found = Vec::new();
+        while let Some(&(doc, page)) = pages.get(next.fetch_add(1, Ordering::Relaxed)) {
+            let scanner = scanners.entry(doc).or_default();
+            found.push(((doc, page), scanner.page_inks(&docs[doc], page)));
+        }
+        found
+    };
+    thread::scope(|scope| {
+        let others: Vec<_> = (1..workers).map(|_| scope.spawn(work)).collect();
+        let mut inks: HashMap<_, _> = work().into_iter().collect();
+        for other in others {
+            match other.join() {
+                Ok(found) => inks.extend(found),
+                Err(panic) => std::panic::resume_unwind(panic),
+            }
+        }
+        inks
+    })
+}
+
 #[derive(Default)]
-pub(crate) struct InkScanner {
-    streams: HashMap<ObjectId, Scan>,
+struct InkScanner {
+    streams: HashMap<(ObjectId, Option<*const Dictionary>), Scan>,
     active: HashSet<ObjectId>,
-    pages: HashMap<usize, Inks>,
 }
 
 impl InkScanner {
-    pub(crate) fn page_inks(&mut self, source: &SourceDocument, number: usize) -> Inks {
-        if let Some(inks) = self.pages.get(&number) {
-            return inks.clone();
-        }
+    fn page_inks(&mut self, source: &SourceDocument, number: usize) -> Inks {
         let doc = &source.doc;
-        let inks = match source.page_dict(number) {
+        match source.page_dict(number) {
             None => Inks::registration(),
             Some(page) => {
                 let resources = source
@@ -492,9 +523,7 @@ impl InkScanner {
                     }
                 }
             }
-        };
-        self.pages.insert(number, inks.clone());
-        inks
+        }
     }
 
     fn scan(
@@ -759,7 +788,8 @@ impl InkScanner {
         resources: Option<&Dictionary>,
         depth: usize,
     ) -> Scan {
-        if let Some(scan) = self.streams.get(&id) {
+        let key = (id, resources.map(std::ptr::from_ref));
+        if let Some(scan) = self.streams.get(&key) {
             return scan.clone();
         }
         if !self.active.insert(id) {
@@ -785,7 +815,7 @@ impl InkScanner {
             },
         };
         self.active.remove(&id);
-        self.streams.insert(id, scan.clone());
+        self.streams.insert(key, scan.clone());
         scan
     }
 
@@ -1086,6 +1116,73 @@ mod tests {
         );
         let source = SourceDocument::from_document(Path::new("t.pdf"), doc).unwrap();
         assert!(InkScanner::default().page_inks(&source, 1).registration);
+    }
+
+    #[test]
+    fn pages_together_and_borrowed_resources() {
+        let mut doc = Document::with_version("1.7");
+        let mut form = Dictionary::new();
+        form.set("Subtype", name(b"Form"));
+        let form = doc.add_object(Stream::new(form, b"/CS0 cs 1 scn 0 0 9 9 re f".to_vec()));
+        let pages_id = doc.new_object_id();
+        let mut kids = Vec::new();
+        for index in 0..40 {
+            let ink: &[u8] = if index % 2 == 0 { b"Cyan" } else { b"Lack" };
+            let mut spaces = Dictionary::new();
+            spaces.set(
+                "CS0",
+                Object::Array(vec![
+                    name(b"Separation"),
+                    name(ink),
+                    name(b"DeviceCMYK"),
+                    Object::Null,
+                ]),
+            );
+            let mut xobjects = Dictionary::new();
+            xobjects.set("F", Object::Reference(form));
+            let mut resources = Dictionary::new();
+            resources.set("ColorSpace", Object::Dictionary(spaces));
+            resources.set("XObject", Object::Dictionary(xobjects));
+            let content = doc.add_object(Stream::new(Dictionary::new(), b"/F Do".to_vec()));
+            let mut page = Dictionary::new();
+            page.set("Type", name(b"Page"));
+            page.set("Parent", Object::Reference(pages_id));
+            page.set(
+                "MediaBox",
+                Object::Array(vec![0.into(), 0.into(), 100.into(), 100.into()]),
+            );
+            page.set("Resources", Object::Dictionary(resources));
+            page.set("Contents", Object::Reference(content));
+            kids.push(Object::Reference(doc.add_object(page)));
+        }
+        let mut pages = Dictionary::new();
+        pages.set("Type", name(b"Pages"));
+        pages.set("Count", Object::Integer(kids.len() as i64));
+        pages.set("Kids", Object::Array(kids));
+        doc.objects.insert(pages_id, Object::Dictionary(pages));
+        let mut catalog = Dictionary::new();
+        catalog.set("Type", name(b"Catalog"));
+        catalog.set("Pages", Object::Reference(pages_id));
+        let catalog = doc.add_object(catalog);
+        doc.trailer.set("Root", Object::Reference(catalog));
+        let docs = [SourceDocument::from_document(Path::new("t.pdf"), doc).unwrap()];
+
+        let lack = Inks {
+            spots: BTreeSet::from([b"Lack".to_vec()]),
+            ..Default::default()
+        };
+        let listed = (1..=40).rev().chain([1]).map(|page| (0, page));
+        let inks = scan_pages(&docs, listed);
+        assert_eq!(inks.len(), 40);
+        for ((_, page), found) in &inks {
+            let expected = if page % 2 == 1 {
+                &process(true, false, false, false)
+            } else {
+                &lack
+            };
+            assert_eq!(found, expected, "Seite {page}");
+        }
+        assert!(scan_pages(&docs, std::iter::empty()).is_empty());
     }
 
     #[test]

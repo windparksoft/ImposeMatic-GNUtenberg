@@ -6,12 +6,14 @@ use std::ops::{Deref, DerefMut};
 use imposematic_core::i18n::{self, texts};
 use imposematic_core::layout::{
     DEFAULT_SIGNATURE_SIZE, GridMode, auto_split_signatures, build_cross_fold_layout,
-    build_preview_sheets, grid_assignments, pad_to_multiple_of_eight, resolve_signatures,
+    build_preview_sheets, grid_assignments, pad_to_multiple_of_eight, pad_to_scheme,
+    resolve_signatures,
 };
 use imposematic_core::paper::{self, FIT_TOLERANCE_MM, PaperFormat, SheetFit};
-use imposematic_core::project::{PaperMode, ProjectMode, ProjectSettings};
+use imposematic_core::project::{PaperMode, ProjectMode, ProjectSettings, parse_decimal};
 use imposematic_core::{BindingStyle, DocumentInfo, FoldScheme, ImpositionConfig, SheetMetrics};
 
+pub use imposematic_core::layout::MAX_GRID;
 pub use imposematic_core::project::BleedChoice;
 
 use crate::texts as t;
@@ -29,8 +31,6 @@ pub enum PaperChoice {
     Format(String),
     Custom,
 }
-
-pub const MAX_GRID: usize = 50;
 
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Settings(pub ProjectSettings);
@@ -80,11 +80,6 @@ pub fn paper_choices(settings: &Settings, selected: &[PaperFormat]) -> Vec<Paper
     formats
 }
 
-pub fn parse_decimal(text: &str) -> Option<f64> {
-    let value: f64 = text.trim().replace(',', ".").parse().ok()?;
-    value.is_finite().then_some(value)
-}
-
 impl Settings {
     pub fn mode(&self) -> Mode {
         match (self.0.mode, self.0.book_binding) {
@@ -94,7 +89,10 @@ impl Settings {
         }
     }
 
-    pub fn set_mode(&mut self, mode: Mode) {
+    pub fn set_mode(&mut self, mode: Mode, page_count: usize) {
+        if self.mode() == mode {
+            return;
+        }
         match mode {
             Mode::Zine => self.0.mode = ProjectMode::Zine,
             Mode::Sewn => {
@@ -106,6 +104,28 @@ impl Settings {
                 self.0.book_binding = BindingStyle::Perfect;
             }
         }
+        self.fit_signatures_to_scheme(page_count);
+    }
+
+    fn fit_signatures_to_scheme(&mut self, page_count: usize) {
+        let multiple = self.page_multiple();
+        if self.signatures.iter().all(|s| s.is_multiple_of(multiple)) {
+            return;
+        }
+        if self.signatures_touched {
+            let scheme = self.effective_fold_scheme();
+            for size in &mut self.signatures {
+                *size = pad_to_scheme(*size, scheme);
+            }
+        } else {
+            self.auto_split(page_count);
+        }
+    }
+
+    pub fn follow_new_document(&mut self, page_count: usize) {
+        self.signatures_touched = false;
+        self.split_penultimate = false;
+        self.auto_split(page_count);
     }
 
     pub fn bleed_mode(&self) -> imposematic_core::BleedMode {
@@ -501,7 +521,10 @@ pub fn signature_notes(page_count: Option<usize>, settings: &Settings) -> Vec<St
     if !fits_scheme {
         notes.push(t::cross_needs_eight());
     }
-    let allocated: usize = settings.signatures.iter().sum();
+    let allocated = settings
+        .signatures
+        .iter()
+        .fold(0usize, |sum, &size| sum.saturating_add(size));
     if let Some(pages) = page_count.filter(|p| *p > 0)
         && fits_scheme
         && allocated >= pages
@@ -618,7 +641,7 @@ mod tests {
 
     fn with_mode(mode: Mode) -> Settings {
         let mut settings = Settings::default();
-        settings.set_mode(mode);
+        settings.set_mode(mode, 0);
         settings
     }
 
@@ -694,7 +717,7 @@ mod tests {
             assert_eq!(binding_note(6, &settings), None);
             settings.thickness_text = "x".to_string();
             assert!(settings.config(6).is_ok());
-            settings.set_mode(Mode::Sewn);
+            settings.set_mode(Mode::Sewn, 8);
             assert_eq!(
                 settings.config(6).unwrap_err(),
                 "Gültige Papierdicke (mm) eingeben"
@@ -756,13 +779,6 @@ mod tests {
                 "8 Seiten · 2 Bögen · Cut & Stack 1×2 · 1 Druckbogen · 297 × 420 mm (A3)"
             );
         });
-    }
-
-    #[test]
-    fn parsing() {
-        assert_eq!(parse_decimal("0,15"), Some(0.15));
-        assert_eq!(parse_decimal(" 3.5 "), Some(3.5));
-        assert_eq!(parse_decimal("x"), None);
     }
 
     #[test]
@@ -847,8 +863,43 @@ mod tests {
         settings.set_fold_scheme(FoldScheme::Simple, Some(20));
         assert_eq!(settings.signatures, [16, 8, 8]);
         settings.fold_scheme = FoldScheme::Cross;
-        settings.set_mode(Mode::Perfect);
+        settings.set_mode(Mode::Perfect, 0);
         assert!(!settings.has_head_gap());
+    }
+
+    #[test]
+    fn signatures_fit_after_changing_the_binding() {
+        let exports = |s: &Settings| status_line(&a5(20), s, None).is_ok();
+        let mut settings = with_mode(Mode::Sewn);
+        settings.auto_split(20);
+        settings.set_mode(Mode::Zine, 20);
+        settings.set_fold_scheme(FoldScheme::Cross, Some(20));
+        settings.set_mode(Mode::Sewn, 20);
+        assert_eq!(settings.signatures, [8, 8, 8]);
+        assert!(exports(&settings));
+        let mut settings = with_mode(Mode::Sewn);
+        settings.set_fold_scheme(FoldScheme::Cross, None);
+        settings.set_mode(Mode::Perfect, 0);
+        settings.follow_new_document(20);
+        settings.set_mode(Mode::Sewn, 20);
+        assert_eq!(settings.signatures, [8, 8, 8]);
+        assert!(exports(&settings));
+        let mut settings = with_mode(Mode::Sewn);
+        settings.auto_split(20);
+        settings.set_signature(0, 12);
+        settings.set_mode(Mode::Zine, 20);
+        settings.set_fold_scheme(FoldScheme::Cross, Some(20));
+        settings.set_mode(Mode::Sewn, 20);
+        assert_eq!(settings.signatures, [16, 8, 8]);
+        assert!(settings.signatures_touched && exports(&settings));
+        let mut settings = with_mode(Mode::Sewn);
+        settings.auto_split(20);
+        settings.set_mode(Mode::Zine, 20);
+        settings.set_mode(Mode::Sewn, 20);
+        assert_eq!(settings.signatures, [8, 8, 4]);
+        settings.set_signature(0, 6);
+        settings.set_mode(Mode::Sewn, 20);
+        assert_eq!(settings.signatures, [6, 8, 4]);
     }
 
     #[test]
@@ -865,7 +916,7 @@ mod tests {
         assert!(!settings.prints_marks());
         settings.fold_marks = true;
         settings.fold_cross = true;
-        settings.set_mode(Mode::Perfect);
+        settings.set_mode(Mode::Perfect, 0);
         assert!(!settings.prints_marks());
     }
 

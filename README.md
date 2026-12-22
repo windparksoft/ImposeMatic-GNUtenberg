@@ -106,7 +106,7 @@ print PDF contains what the source PDFs contain, placed on the sheet.
 - **Preview.** The preview shows the print PDF on screen in RGB; it simulates
   neither the printing condition nor overprint.
 - **Sheet size.** Many PDF viewers and RIPs stop at 5080 mm (200 in) per side;
-  larger custom sizes are not refused.
+  larger custom sizes are only refused above 10 m.
 
 ## Privacy
 

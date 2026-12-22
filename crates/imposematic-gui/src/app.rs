@@ -11,8 +11,10 @@ use imposematic_core::{ExportOptions, ImpositionConfig, ImpositionOutcome, impos
 
 mod project;
 mod sidebar;
+#[cfg(test)]
+mod tests;
 
-use crate::dialogs::{self, AfterRefresh, Choice, Dialog, Place};
+use crate::dialogs::{self, AfterRefresh, AfterSave, Choice, Dialog, Place};
 use crate::drawing::Drawing;
 use crate::links::{LinkStore, RelinkError, Relinked, file_name, sorted_by_name};
 use crate::links_window::{self, Command, LinksWindow};
@@ -163,6 +165,10 @@ impl ImposeApp {
 
     fn load(&mut self, paths: &[PathBuf]) {
         let errors = self.store.replace_all(paths);
+        if errors.len() < paths.len() {
+            self.split_pages = self.store.document_info().map_or(0, |i| i.page_count);
+            self.settings.follow_new_document(self.split_pages);
+        }
         self.follow_list();
         if !errors.is_empty() {
             self.set_message(Message::Error(t::error(&errors.join(" · "))));
@@ -302,6 +308,10 @@ impl ImposeApp {
         let Some((_, dialog)) = self.dialog.take() else {
             return;
         };
+        self.answer(ui.ctx(), dialog, choice);
+    }
+
+    fn answer(&mut self, ctx: &egui::Context, dialog: Dialog, choice: Choice) {
         match (dialog, choice) {
             (Dialog::ReplaceOrAppend { paths }, Choice::Replace) => self.load(&paths),
             (Dialog::ReplaceOrAppend { paths }, Choice::Append) => {
@@ -316,21 +326,25 @@ impl ImposeApp {
                 self.store.commit(plan);
                 self.after_refresh(then);
             }
-            (Dialog::ExportBlocked { .. }, Choice::OpenLinks) => self.open_links(ui.ctx()),
+            (Dialog::ExportBlocked { .. }, Choice::OpenLinks) => self.open_links(ctx),
             (Dialog::RefreshBeforeExport { .. }, Choice::Update) => {
                 self.refresh(None, Place::Main, AfterRefresh::ReportInStatus)
             }
             (Dialog::SaveChanges { then, .. }, Choice::Save) => {
                 self.answer_save_changes(then, true);
-                ui.ctx().request_repaint();
+                ctx.request_repaint();
             }
             (Dialog::SaveChanges { then, .. }, Choice::DontSave) => {
                 self.answer_save_changes(then, false);
-                ui.ctx().request_repaint();
+                ctx.request_repaint();
             }
             (Dialog::ExportProfile { menu, picked, .. }, Choice::Export) => {
                 self.select_profile(&menu, &picked);
-                self.export_confirmed(ui.ctx());
+                self.export_confirmed(ctx);
+            }
+            (Dialog::ExportRunning, Choice::Quit) => {
+                self.confirm_then(AfterSave::Close);
+                ctx.request_repaint();
             }
             _ => {}
         }
@@ -554,6 +568,9 @@ impl ImposeApp {
             Err(mpsc::TryRecvError::Disconnected) => Err(t::error("")),
         };
         self.exporting = None;
+        if matches!(self.dialog, Some((_, Dialog::ExportRunning))) {
+            self.dialog = None;
+        }
         let message = match result {
             Ok(outcome) => {
                 show_output(&outcome.output_path, self.preferences.values().after_export);

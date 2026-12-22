@@ -9,14 +9,13 @@ use eframe::egui::{
 };
 use imposematic_core::i18n;
 use imposematic_core::paper::{self, OTHER_GROUP_ID, PaperFormat};
-use imposematic_core::project::ProjectSettings;
+use imposematic_core::project::{ProjectSettings, parse_decimal};
 
 use crate::output_profile::{self, Entry, ProfileMenu};
 use crate::preferences::{
     AfterExport, Appearance, LanguageChoice, OutputNaming, OutputPlace, Pane, Preferences,
     ProjectPlace, Values, existing,
 };
-use crate::state::parse_decimal;
 use crate::texts as t;
 use crate::theme;
 use crate::widgets::{self, ButtonKind, Choice as Pick};
