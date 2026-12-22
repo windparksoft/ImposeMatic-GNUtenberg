@@ -8,7 +8,7 @@ use lopdf::{Dictionary, Document, Object, ObjectId, Stream, StringFormat};
 
 use super::copy::Copier;
 use super::font::{FONT_COUNT, FontSet};
-use super::inks::{InkScanner, Inks, MarkColor};
+use super::inks::{Inks, MarkColor, scan_pages};
 use super::layers;
 use super::painter::{MARK_SPACE, Painter, TextAlign};
 use super::pdfx::{self, PdfxClaim, XmpFields};
@@ -27,6 +27,7 @@ use crate::layout::{
 };
 use crate::links::{PageInfo, PageLink, reference_geometry};
 use crate::metrics::SheetMetrics;
+use crate::output::write_whole;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct ImpositionOutcome {
@@ -194,17 +195,18 @@ struct Session<'a> {
     mark_gap: f64,
     mark_len: f64,
     fonts: FontSet,
-    scanners: Vec<InkScanner>,
+    page_inks: HashMap<(usize, usize), Inks>,
     separations: String,
 }
 
 impl Session<'_> {
-    fn face_inks(&mut self, positions: &[Option<usize>]) -> Inks {
+    fn face_inks(&self, positions: &[Option<usize>]) -> Inks {
         let mut inks = Inks::default();
         for &position in positions {
-            if let Some((doc, page)) = self.resolver.target(position) {
-                let source = &self.resolver.docs[doc];
-                inks.add(&self.scanners[doc].page_inks(source, page));
+            if let Some(page) = self.resolver.target(position)
+                && let Some(own) = self.page_inks.get(&page)
+            {
+                inks.add(own);
             }
         }
         inks
@@ -766,13 +768,18 @@ pub fn impose(
     options: &ExportOptions,
     output: Option<&Path>,
 ) -> Result<ImpositionOutcome, ImposeError> {
-    let mut pdf = impose_pdf(links, config, options)?;
+    let Assembled {
+        mut document,
+        mut outcome,
+        ..
+    } = assemble(links, config, options)?;
     if let Some(output) = output {
-        pdf.outcome.output_path = output.to_path_buf();
+        outcome.output_path = output.to_path_buf();
     }
-    let path = &pdf.outcome.output_path;
-    std::fs::write(path, &pdf.bytes).map_err(|_| RenderError::CannotCreateOutput(path.clone()))?;
-    Ok(pdf.outcome)
+    let path = &outcome.output_path;
+    write_whole(path, |mut out| document.save_to(&mut out))
+        .map_err(|_| RenderError::CannotCreateOutput(path.clone()))?;
+    Ok(outcome)
 }
 
 pub fn impose_pdf(
@@ -780,6 +787,42 @@ pub fn impose_pdf(
     config: &ImpositionConfig,
     options: &ExportOptions,
 ) -> Result<ImposedPdf, ImposeError> {
+    let Assembled {
+        mut document,
+        outcome,
+        faces,
+        grouping,
+        groups,
+        sheet_size_pt,
+    } = assemble(links, config, options)?;
+    let mut bytes = Vec::new();
+    document
+        .save_to(&mut bytes)
+        .map_err(|_| RenderError::CannotCreateOutput(outcome.output_path.clone()))?;
+    Ok(ImposedPdf {
+        bytes,
+        outcome,
+        faces,
+        grouping,
+        groups,
+        sheet_size_pt,
+    })
+}
+
+struct Assembled {
+    document: Document,
+    outcome: ImpositionOutcome,
+    faces: Vec<SheetFace>,
+    grouping: PreviewGrouping,
+    groups: usize,
+    sheet_size_pt: (f64, f64),
+}
+
+fn assemble(
+    links: &[PageLink],
+    config: &ImpositionConfig,
+    options: &ExportOptions,
+) -> Result<Assembled, ImposeError> {
     validate(config)?;
     if links.is_empty() {
         return Err(LayoutError::EmptyDocument.into());
@@ -883,11 +926,7 @@ pub fn impose_pdf(
         mark_gap: config.mark_offset_mm * MM_TO_PT,
         mark_len: metrics.mark_length,
         fonts: FontSet::default(),
-        scanners: resolver
-            .docs
-            .iter()
-            .map(|_| InkScanner::default())
-            .collect(),
+        page_inks: scan_pages(&resolver.docs, resolver.targets.iter().flatten().copied()),
         separations: String::new(),
     };
 
@@ -1061,12 +1100,6 @@ pub fn impose_pdf(
         .trailer
         .set("Info", Object::Reference(info_id));
 
-    let mut bytes = Vec::new();
-    session
-        .target
-        .save_to(&mut bytes)
-        .map_err(|_| RenderError::CannotCreateOutput(output_path.clone()))?;
-
     let padded_pages = match &units {
         Units::Perfect(_) if config.single_sided => original_pages,
         Units::Perfect(_) => pad_to_multiple_of_two(original_pages),
@@ -1091,8 +1124,8 @@ pub fn impose_pdf(
         output_intent,
         pdfx: claim,
     };
-    Ok(ImposedPdf {
-        bytes,
+    Ok(Assembled {
+        document: session.target,
         outcome,
         faces: sheet_faces,
         grouping,

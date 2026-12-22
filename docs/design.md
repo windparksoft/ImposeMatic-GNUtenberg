@@ -221,7 +221,8 @@ Eigenes Fenster, 960 × 600, Titel „PDF Links — {Projekt}".
   Beschriftung links, Auswahlliste rechts (260 breit).
 - **Dialoge** sind Modale mit fester Breite: Überschrift wie ein
   Abschnittstitel, Text, rechts unten der Hauptknopf gefüllt, „Abbrechen" mit
-  Rand.
+  Rand. Beim Beenden während eines Exports ist „Weiter exportieren" der
+  Hauptknopf, damit die Eingabetaste nichts abbricht.
 - **Menü „≡"** oben rechts in der Seitenleiste, neben dem `×`: Neu, Öffnen…,
   Benutzte Dokumente, Sichern, Sichern unter…, Druck-PDF exportieren…; der
   gewählte Eintrag eines Untermenüs gefüllt wie eine Auswahl.

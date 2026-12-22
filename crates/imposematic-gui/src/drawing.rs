@@ -402,7 +402,7 @@ mod tests {
 
     fn zine() -> Settings {
         let mut settings = Settings::default();
-        settings.set_mode(Mode::Zine);
+        settings.set_mode(Mode::Zine, 0);
         settings
     }
 

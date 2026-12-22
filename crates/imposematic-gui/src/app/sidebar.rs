@@ -6,7 +6,7 @@ use eframe::egui::{
     WidgetInfo, pos2, vec2,
 };
 use imposematic_core::i18n::texts;
-use imposematic_core::layout::{ALLOWED_SIGNATURE_SIZES, FoldScheme};
+use imposematic_core::layout::{ALLOWED_SIGNATURE_SIZES, FoldScheme, MAX_SIGNATURE_SIZE};
 use imposematic_core::{Duplex, GridMode};
 
 use super::ImposeApp;
@@ -202,7 +202,7 @@ impl ImposeApp {
                 Pick::new(Mode::Perfect, t::perfect()).tooltip(t::perfect_hint()),
             ],
         );
-        s.set_mode(mode);
+        s.set_mode(mode, pages.unwrap_or(0));
         ui.add_space(theme::GAP);
         let p = theme::palette(ui.visuals());
         if mode == Mode::Perfect {
@@ -387,6 +387,7 @@ impl ImposeApp {
                 &mut row_ui,
                 ("signatur", index),
                 &mut value,
+                MAX_SIGNATURE_SIZE,
                 theme::LIST_FIELD,
             );
             field.labelled_by(name.id);
@@ -717,10 +718,12 @@ impl ImposeApp {
                 let size = vec2(theme::PAIR_FIELD_WIDTH, theme::FIELD_HEIGHT);
                 let mut columns = s.grid_columns;
                 let mut rows = s.grid_rows;
-                let (field, _) = widgets::count_field(ui, "nutzen-spalten", &mut columns, size);
+                let (field, _) =
+                    widgets::count_field(ui, "nutzen-spalten", &mut columns, state::MAX_GRID, size);
                 field.widget_info(|| WidgetInfo::labeled(Role::TextInput, true, t::columns()));
                 ui.label("×");
-                let (field, _) = widgets::count_field(ui, "nutzen-zeilen", &mut rows, size);
+                let (field, _) =
+                    widgets::count_field(ui, "nutzen-zeilen", &mut rows, state::MAX_GRID, size);
                 field.widget_info(|| WidgetInfo::labeled(Role::TextInput, true, t::rows()));
                 if (columns, rows) != (s.grid_columns, s.grid_rows) {
                     s.set_grid(columns, rows);

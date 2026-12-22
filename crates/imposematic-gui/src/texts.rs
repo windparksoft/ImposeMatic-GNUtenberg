@@ -1333,6 +1333,31 @@ pub fn export_button() -> String {
     tr("Exportieren", "Export", "書き出す")
 }
 
+pub fn export_running_title() -> String {
+    tr(
+        "Das Druck-PDF wird noch exportiert",
+        "The print PDF is still being exported",
+        "印刷用 PDF を書き出しています",
+    )
+}
+pub fn export_running_text() -> String {
+    tr(
+        "Beim Beenden bricht der Export ab. Eine vorhandene Datei bleibt, wie sie ist.",
+        "Quitting cancels the export. An existing file stays as it is.",
+        "終了すると、書き出しは中止されます。既存のファイルは変更されません。",
+    )
+}
+pub fn keep_exporting() -> String {
+    tr(
+        "Weiter exportieren",
+        "Continue Exporting",
+        "書き出しを続ける",
+    )
+}
+pub fn quit_anyway() -> String {
+    tr("Trotzdem beenden", "Quit Anyway", "終了する")
+}
+
 pub fn settings() -> String {
     tr("Einstellungen", "Settings", "設定")
 }
@@ -2039,6 +2064,10 @@ mod tests {
             ("colors_footnote", colors_footnote),
             ("export_title", export_title),
             ("export_button", export_button),
+            ("export_running_title", export_running_title),
+            ("export_running_text", export_running_text),
+            ("keep_exporting", keep_exporting),
+            ("quit_anyway", quit_anyway),
             ("settings", settings),
             ("settings_menu", settings_menu),
             ("general", general),
@@ -2289,6 +2318,10 @@ mod tests {
             colors_footnote,
             export_title,
             export_button,
+            export_running_title,
+            export_running_text,
+            keep_exporting,
+            quit_anyway,
         ];
         for sample in samples {
             let de = with_language_override(Language::De, sample);

@@ -4,7 +4,7 @@
 use crate::MM_TO_PT;
 use crate::config::{BleedMode, ImpositionConfig, PaperSize};
 use crate::geometry::{Point, Rect};
-use crate::layout::{BindingStyle, Face, FoldScheme};
+use crate::layout::{BindingStyle, Face, FoldScheme, MAX_GRID};
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct DocumentInfo {
@@ -122,7 +122,10 @@ impl SheetMetrics {
         };
 
         let (mut columns, mut rows) = if active {
-            (config.grid.columns.max(1), config.grid.rows.max(1))
+            (
+                config.grid.columns.clamp(1, MAX_GRID),
+                config.grid.rows.clamp(1, MAX_GRID),
+            )
         } else {
             (1, 1)
         };
@@ -130,7 +133,7 @@ impl SheetMetrics {
             let count = |available: f64, unit: f64, gutter: f64| -> usize {
                 let fitting =
                     ((available + gutter + Self::FIT_TOLERANCE) / (unit + gutter)).floor();
-                (fitting.max(0.0) as usize).clamp(1, 50)
+                (fitting.max(0.0) as usize).clamp(1, MAX_GRID)
             };
             let mut best = (1, 1);
             for (index, &(pw, ph)) in papers.iter().enumerate() {

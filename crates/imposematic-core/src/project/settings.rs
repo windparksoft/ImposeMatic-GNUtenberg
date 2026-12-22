@@ -263,9 +263,11 @@ impl fmt::Display for SettingsError {
 
 impl std::error::Error for SettingsError {}
 
-fn parse_decimal(text: &str) -> Option<f64> {
+const MAX_NUMBER: f64 = 10_000.0;
+
+pub fn parse_decimal(text: &str) -> Option<f64> {
     let value: f64 = text.trim().replace(',', ".").parse().ok()?;
-    value.is_finite().then_some(value)
+    (value.abs() <= MAX_NUMBER).then_some(value)
 }
 
 fn parse_signed_decimal(text: &str) -> Option<f64> {
@@ -342,7 +344,11 @@ impl ProjectSettings {
     pub fn paper_size(&self) -> Result<PaperSize, SettingsError> {
         match self.paper_mode {
             PaperMode::Auto => Ok(PaperSize::Auto),
-            PaperMode::Format if self.paper_short_mm > 0.0 && self.paper_long_mm > 0.0 => {
+            PaperMode::Format
+                if [self.paper_short_mm, self.paper_long_mm]
+                    .iter()
+                    .all(|&mm| mm > 0.0 && mm <= MAX_NUMBER) =>
+            {
                 Ok(PaperSize::Format {
                     short_mm: self.paper_short_mm,
                     long_mm: self.paper_long_mm,
@@ -524,6 +530,26 @@ mod tests {
     use super::*;
     use crate::i18n::Language;
     use crate::i18n::test_support::with_language;
+
+    #[test]
+    fn numbers_as_typed() {
+        assert_eq!(parse_decimal("0,15"), Some(0.15));
+        assert_eq!(parse_decimal(" 3.5 "), Some(3.5));
+        assert_eq!(parse_decimal("-2"), Some(-2.0));
+        for text in ["x", "", "inf", "NaN"] {
+            assert_eq!(parse_decimal(text), None, "{text}");
+        }
+        assert_eq!(parse_decimal("10000"), Some(10_000.0));
+        assert_eq!(parse_decimal("10000,1"), None);
+        assert_eq!(parse_decimal(&"9".repeat(24)), None);
+        assert_eq!(parse_decimal(&"9".repeat(400)), None);
+        let typed = ProjectSettings {
+            bleed_choice: BleedChoice::Manual,
+            manual_bleed_text: "9".repeat(24),
+            ..ProjectSettings::default()
+        };
+        assert_eq!(typed.to_config(8), Err(SettingsError::Bleed));
+    }
 
     #[test]
     fn defaults_follow_the_mac_version() {

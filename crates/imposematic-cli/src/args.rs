@@ -4,7 +4,7 @@
 use std::path::{Path, PathBuf};
 
 use imposematic_core::i18n::Language;
-use imposematic_core::layout::DEFAULT_SIGNATURE_SIZE;
+use imposematic_core::layout::{DEFAULT_SIGNATURE_SIZE, MAX_GRID};
 use imposematic_core::project::is_project_path;
 use imposematic_core::{
     BindingStyle, BleedMode, Duplex, FoldScheme, GridMode, ImpositionConfig, PaperSize,
@@ -315,6 +315,11 @@ pub fn parse(args: &[String]) -> Result<Command, String> {
                     let parts: Vec<Option<usize>> =
                         lower.split('x').map(|p| p.trim().parse().ok()).collect();
                     match parts.as_slice() {
+                        [Some(c), Some(r)] if *c > MAX_GRID || *r > MAX_GRID => {
+                            return Err(format!(
+                                "--nup: höchstens {MAX_GRID} Spalten und {MAX_GRID} Zeilen"
+                            ));
+                        }
                         [Some(c), Some(r)] if *c >= 1 && *r >= 1 => {
                             config.grid.columns = *c;
                             config.grid.rows = *r;
@@ -593,5 +598,6 @@ mod tests {
             "--nup auto braucht ein festes Papierformat (--paper)."
         );
         assert!(error("a.pdf --single --nup 0x2").starts_with("--nup braucht"));
+        assert!(error("a.pdf --single --nup 99999999999x2").starts_with("--nup: höchstens 50"));
     }
 }
